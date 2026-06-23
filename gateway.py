@@ -152,13 +152,20 @@ async def startup() -> None:
 
 @app.get("/debug")
 async def debug_gemini() -> dict:
-    """Test Gemini call trực tiếp không có tools — để cô lập lỗi."""
+    """Test Gemini call + list available models."""
     try:
-        model = genai.GenerativeModel(model_name="gemini-1.5-flash")
-        response = await asyncio.to_thread(model.generate_content, "Say 'OK' in Vietnamese")
-        return {"ok": True, "text": response.text}
+        models = [m.name for m in genai.list_models() if "generateContent" in m.supported_generation_methods]
+        # thử model đầu tiên có sẵn
+        model_name = models[0] if models else "gemini-1.5-flash"
+        model = genai.GenerativeModel(model_name=model_name)
+        response = await asyncio.to_thread(model.generate_content, "Say OK")
+        return {"ok": True, "model_used": model_name, "available_models": models, "text": response.text}
     except Exception as exc:
-        return {"ok": False, "error": type(exc).__name__, "detail": str(exc)}
+        try:
+            available = [m.name for m in genai.list_models()]
+        except Exception:
+            available = []
+        return {"ok": False, "error": type(exc).__name__, "detail": str(exc), "available_models": available}
 
 
 @app.post("/command")
