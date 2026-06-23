@@ -150,6 +150,17 @@ async def startup() -> None:
 # Endpoint
 # ---------------------------------------------------------------------------
 
+@app.get("/debug")
+async def debug_gemini() -> dict:
+    """Test Gemini call trực tiếp không có tools — để cô lập lỗi."""
+    try:
+        model = genai.GenerativeModel(model_name="gemini-2.0-flash")
+        response = await asyncio.to_thread(model.generate_content, "Say 'OK' in Vietnamese")
+        return {"ok": True, "text": response.text}
+    except Exception as exc:
+        return {"ok": False, "error": type(exc).__name__, "detail": str(exc)}
+
+
 @app.post("/command")
 async def handle_command(
     req: CommandRequest,
@@ -167,41 +178,46 @@ async def handle_command(
     session_id = req.session_id or "default"
     session = _get_session(session_id)
 
-    model = genai.GenerativeModel(
-        model_name="gemini-2.0-flash",
-        tools=_gemini_tools,
-        system_instruction=SYSTEM_PROMPT,
-    )
-    chat = model.start_chat(history=session["history"])
-
-    # Round 1: gửi lệnh người dùng
-    response = await asyncio.to_thread(chat.send_message, req.text)
-
-    # Xử lý function call nếu có
-    for part in response.candidates[0].content.parts:
-        if not hasattr(part, "function_call") or not part.function_call.name:
-            continue
-
-        fc = part.function_call
-        try:
-            tool_result = await _call_mcp_tool(fc.name, dict(fc.args))
-        except Exception as exc:
-            tool_result = {"error": str(exc)}
-
-        # Round 2: feed kết quả tool về Gemini để tóm tắt
-        function_response_part = genai.protos.Part(
-            function_response=genai.protos.FunctionResponse(
-                name=fc.name,
-                response={"result": json.dumps(tool_result, ensure_ascii=False)},
-            )
+    try:
+        model = genai.GenerativeModel(
+            model_name="gemini-2.0-flash",
+            tools=_gemini_tools,
+            system_instruction=SYSTEM_PROMPT,
         )
-        response = await asyncio.to_thread(chat.send_message, function_response_part)
-        break
+        chat = model.start_chat(history=session["history"])
 
-    speech = response.text.strip()
-    session["history"] = list(chat.history)
+        # Round 1: gửi lệnh người dùng
+        response = await asyncio.to_thread(chat.send_message, req.text)
 
-    return {"speech": speech, "session_id": session_id}
+        # Xử lý function call nếu có
+        candidates = response.candidates
+        if candidates:
+            for part in candidates[0].content.parts:
+                if not hasattr(part, "function_call") or not part.function_call.name:
+                    continue
+
+                fc = part.function_call
+                try:
+                    tool_result = await _call_mcp_tool(fc.name, dict(fc.args))
+                except Exception as exc:
+                    tool_result = {"error": str(exc)}
+
+                # Round 2: feed kết quả tool về Gemini để tóm tắt
+                function_response_part = genai.protos.Part(
+                    function_response=genai.protos.FunctionResponse(
+                        name=fc.name,
+                        response={"result": json.dumps(tool_result, ensure_ascii=False)},
+                    )
+                )
+                response = await asyncio.to_thread(chat.send_message, function_response_part)
+                break
+
+        speech = response.text.strip()
+        session["history"] = list(chat.history)
+        return {"speech": speech, "session_id": session_id}
+
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}")
 
 
 @app.get("/health")
