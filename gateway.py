@@ -18,6 +18,7 @@ load_dotenv()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 MCP_BASE_URL = os.getenv("MCP_BASE_URL", "http://localhost:8001")
 GATEWAY_SHARED_TOKEN = os.getenv("GATEWAY_SHARED_TOKEN", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "models/gemini-2.5-flash")
 PORT = int(os.getenv("PORT", 8002))
 SESSION_TTL = 30 * 60  # 30 phút idle
 
@@ -187,7 +188,7 @@ async def handle_command(
 
     try:
         model = genai.GenerativeModel(
-            model_name="gemini-1.5-flash",
+            model_name=GEMINI_MODEL,
             tools=_gemini_tools,
             system_instruction=SYSTEM_PROMPT,
         )
