@@ -154,7 +154,7 @@ async def startup() -> None:
 async def debug_gemini() -> dict:
     """Test Gemini call trực tiếp không có tools — để cô lập lỗi."""
     try:
-        model = genai.GenerativeModel(model_name="gemini-2.0-flash")
+        model = genai.GenerativeModel(model_name="gemini-1.5-flash")
         response = await asyncio.to_thread(model.generate_content, "Say 'OK' in Vietnamese")
         return {"ok": True, "text": response.text}
     except Exception as exc:
@@ -180,7 +180,7 @@ async def handle_command(
 
     try:
         model = genai.GenerativeModel(
-            model_name="gemini-2.0-flash",
+            model_name="gemini-1.5-flash",
             tools=_gemini_tools,
             system_instruction=SYSTEM_PROMPT,
         )
