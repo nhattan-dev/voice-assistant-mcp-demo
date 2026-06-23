@@ -145,4 +145,55 @@ curl POST /command {"text": "việc hôm nay có gì"}
 → {"speech": "Hôm nay bạn có ..."}
 ```
 
-Khi test xong → sang Phase 2 (Android push-to-talk).
+---
+
+## Phase 2 — Android App (Push-to-Talk)
+
+### Cấu trúc
+
+```
+android/
+├── app/src/main/java/com/demo/voiceassistant/
+│   ├── Config.kt           ← URL gateway + auth token
+│   ├── MainActivity.kt     ← 1 nút "Nói", quản lý luồng
+│   ├── SpeechController.kt ← STT vi-VN (SpeechRecognizer)
+│   ├── ApiClient.kt        ← POST /command qua OkHttp
+│   └── SpeakController.kt  ← TTS đọc kết quả
+└── app/src/main/res/
+    └── layout/activity_main.xml
+```
+
+### Mở trong Android Studio
+
+1. **File → Open** → chọn thư mục `android/`
+2. Android Studio tự tải Gradle và sync dependencies
+3. Cắm máy thật (hoặc bật AVD) → **Run**
+
+> Nếu dùng máy ảo (AVD): chọn image có **Google Play** để `SpeechRecognizer` hoạt động với vi-VN.
+
+### Luồng hoạt động Phase 2
+
+```
+Bấm nút "Nói"
+  → SpeechRecognizer (vi-VN) nghe ~5 giây
+  → text → POST https://task-gateway-0le7.onrender.com/command
+             header: X-Auth-Token: <token>
+  → {"speech": "..."} → TextToSpeech đọc lên
+```
+
+**Lưu ý cold-start:** Request đầu tiên sau 15 phút idle mất ~30s (Render free tier). Timeout của ApiClient đã set 90s.
+
+### Đổi gateway / token
+
+Sửa [android/app/src/main/java/com/demo/voiceassistant/Config.kt](android/app/src/main/java/com/demo/voiceassistant/Config.kt):
+
+```kotlin
+object Config {
+    const val GATEWAY_URL = "https://task-gateway-xxxx.onrender.com"
+    const val AUTH_TOKEN  = "your_token_here"
+}
+```
+
+### Mốc Phase 2 ✓
+
+Bấm nút → nói "việc hôm nay có gì" → app đọc lại danh sách bằng giọng tiếng Việt.
